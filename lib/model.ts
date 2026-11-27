@@ -1,6 +1,6 @@
 export const categories=['Property','Markets','Systems','Ventures','Creative','Family','Learning','Personal'];
 export const statuses=['In progress','Needs review','Idea','Backlog','Done','Archived'];
-export type Project={id:string;name:string;category:string;status:string;date:string;summary:string;next:string;detail:string;url:string;notes:string;focus:boolean;hidden:boolean;parent:string;priority:string;attention:string;deadline:string;health:string;healthDetail:string;checkedAt:string;observedAt:string;links:{label:string;url:string}[];sources:{label:string;url:string;date:string}[]};
+export type Project={id:string;name:string;category:string;status:string;date:string;summary:string;next:string;detail:string;url:string;notes:string;focus:boolean;hidden:boolean;includeInLinks?:boolean;parent:string;priority:string;attention:string;deadline:string;health:string;healthDetail:string;checkedAt:string;observedAt:string;links:{label:string;url:string}[];sources:{label:string;url:string;date:string}[]};
 export type Event={id:string;at:string;projectId:string;name:string;message:string;url:string};
 export function validateProjects(input:unknown):Project[]{
  if(!Array.isArray(input)||input.length>500)throw Error('Invalid project list');
@@ -8,6 +8,7 @@ export function validateProjects(input:unknown):Project[]{
  for(const p of input){
   if(!p||typeof p!=='object'||typeof p.id!=='string'||!p.id||p.id.length>100||ids.has(p.id))throw Error('Invalid or duplicate ID');ids.add(p.id);
   for(const f of ['name','category','status','date','summary','next','detail','url','notes','parent','priority','attention','deadline','health','healthDetail','checkedAt','observedAt'])if(typeof p[f]!=='string'||p[f].length>12000)throw Error('Invalid field: '+f);
+  if(p.includeInLinks!==undefined&&typeof p.includeInLinks!=='boolean')throw Error('Invalid Links selection');
   if(!p.name.trim()||!categories.includes(p.category)||!statuses.includes(p.status)||typeof p.focus!=='boolean'||typeof p.hidden!=='boolean')throw Error('Invalid project');
   if(!['Low','Normal','High'].includes(p.priority)||!['','Decision','Blocked','Follow-up'].includes(p.attention))throw Error('Invalid priority or attention');
   if(!['Not checked','Not applicable','Published','Run failed','Checks passed','Run skipped','Needs review'].includes(p.health))throw Error('Invalid health');
@@ -24,3 +25,6 @@ export function changes(before:Project[],after:Project[],at:string):Event[]{
  const fields=prev?Object.keys(p).filter(k=>JSON.stringify((p as any)[k])!==JSON.stringify((prev as any)[k])):[];
  return [{id:crypto.randomUUID(),at,projectId:p.id,name:p.name,message:prev?'Updated '+fields.join(', '):'Added project',url:p.url||p.links[0]?.url||''}];});
 }
+
+// Explicit public allowlist: never serialize private project records.
+export function publicLinks(projects:Project[]){return projects.filter(p=>p.includeInLinks===true).flatMap(p=>{const raw=p.url||p.links.find(l=>l.url)?.url;try{const u=new URL(raw||'');if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return [];return [{name:p.name,url:u.href}];}catch{return [];}});}

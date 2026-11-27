@@ -16,9 +16,9 @@ let code=fs.readFileSync('app/api/state/route.ts','utf8').replace("import {env} 
 const api=await import('data:text/javascript;base64,'+Buffer.from(ts.transpile(code,{module:ts.ModuleKind.ESNext})).toString('base64'));
 const post=(body,origin='https://atlas.test')=>api.POST(new Request('https://atlas.test/api/state',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify(body)}));
 test('save persists notes and hidden state, emits activity, rejects stale devices',async()=>{
- const first=await (await api.GET()).json();const next=structuredClone(first.projects);next[0].notes='Keep this note across devices';next[0].hidden=true;next[0].focus=false;
+ const first=await (await api.GET()).json();const next=structuredClone(first.projects);next[0].notes='Keep this note across devices';next[0].hidden=true;next[0].focus=false;next[0].includeInLinks=true;
  const saved=await post({projects:next,revision:first.revision});assert.equal(saved.status,200);
- const second=await (await api.GET()).json();assert.equal(second.projects[0].hidden,true);assert.equal(second.projects[0].notes,next[0].notes);assert.equal(second.revision,first.revision+1);assert.match(second.events[0].message,/hidden/);
+ const second=await (await api.GET()).json();assert.equal(second.projects[0].hidden,true);assert.equal(second.projects[0].includeInLinks,true);assert.equal(second.projects[0].notes,next[0].notes);assert.equal(second.revision,first.revision+1);assert.match(second.events[0].message,/hidden/);
  assert.equal((await post({projects:first.projects,revision:first.revision})).status,409);
  assert.equal((await post({projects:next,revision:second.revision},'https://evil.test')).status,403);
 });
@@ -41,4 +41,13 @@ test('UI renders main, hidden, activity and audit views without exceptions',()=>
  context.fixture=structuredClone(storedSeed);context.fixture.projects[0].hidden=true;vm.runInContext("state={...fixture,revision:0};render();",context);assert.ok(!el('#grid').innerHTML.includes('data-hide="'+storedSeed.projects[0].id+'"'));
  vm.runInContext("view='Hidden';render();",context);assert.match(el('#grid').innerHTML,/Restore/);
  vm.runInContext("view='Recent changes';render();view='Coverage audit';render();",context);assert.ok(el('#audit').innerHTML.includes('Coverage')||el('#audit').innerHTML.includes('Last audit'));
+});
+
+test('public projection is opt-in, excludes private fields and supports old records',()=>{
+ const p={...storedSeed.projects[0],name:'Shared project',url:'https://example.com',notes:'PRIVATE'};
+ assert.deepEqual(model.publicLinks([p]),[]);
+ assert.deepEqual(model.publicLinks([{...p,includeInLinks:true}]),[{name:'Shared project',url:'https://example.com/'}]);
+ assert.deepEqual(model.publicLinks([{...p,includeInLinks:true,url:'',links:[{label:'Demo',url:'https://demo.example.com'}]}]),[{name:'Shared project',url:'https://demo.example.com/'}]);
+ assert.deepEqual(model.publicLinks([{...p,includeInLinks:true,url:'javascript:alert(1)'}]),[]);
+ assert.throws(()=>model.validateProjects([{...p,includeInLinks:'true'}]));
 });
